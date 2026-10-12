@@ -230,7 +230,6 @@ namespace QuickGUI
 		Rect mClipRegion;
 
 		/// Cache Data
-		Ogre::TextureUnitState::UVWAddressingMode mTextureAddressMode; //we cache this to save cpu time
 
         bool mUsingOpenGL;
         bool mUsingProgrammablePipeline;
@@ -275,7 +274,6 @@ namespace QuickGUI
 
         void _initialiseGpuPipeline();
         void _applyPassState();
-        void _applyFixedFunctionDefaults();
     };
 }
 
