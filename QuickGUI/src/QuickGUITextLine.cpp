@@ -16,12 +16,12 @@ namespace QuickGUI
 	void TextLine::_verticallyAlignCharacters()
 	{
 		Ogre::TexturePtr largestFontTexture = Text::getFontTexture(mLargestFont);
-		float maxBaseLine = (mLargestFont->getTrueTypeMaxBearingY() >> 6);
+		float maxBaseLine = static_cast<float>(mLargestFont->getTrueTypeMaxBearingY());
 
 		for(std::vector<Character*>::iterator it = mCharacters.begin(); it != mCharacters.end(); ++it)
 		{
 			Ogre::TexturePtr tp = Text::getFontTexture((*it)->fontPtr);
-			float baseLine = ((*it)->fontPtr->getTrueTypeMaxBearingY() >> 6);
+			float baseLine = static_cast<float>((*it)->fontPtr->getTrueTypeMaxBearingY());
 
 			(*it)->dimensions.position.y = maxBaseLine - baseLine;
 			(*it)->dimensions.position.roundUp();
@@ -35,13 +35,13 @@ namespace QuickGUI
 		if(!mCharacters.empty())
 		{
 			Character* lastChar = mCharacters.back();
-			xCoord = lastChar->dimensions.position.x + lastChar->dimensions.size.width;
+			xCoord = lastChar->getPenPosition() + lastChar->getAdvance();
 		}
 		
 		// Add the character and set its position
 		mCharacters.push_back(c);
 
-		c->dimensions.position.x += xCoord;
+		c->setPenPosition(xCoord);
 
 		// Adjust Y position to match largest baseline
 		if(mLargestFont.isNull() || Text::getFontHeight(c->fontPtr) > Text::getFontHeight(mLargestFont))
@@ -52,8 +52,8 @@ namespace QuickGUI
 		else
 		{
 			Ogre::TexturePtr largestFontTexture = Text::getFontTexture(mLargestFont);
-			float maxBaseLine = (mLargestFont->getTrueTypeMaxBearingY() >> 6);
-			float baseLine = (c->fontPtr->getTrueTypeMaxBearingY() >> 6);
+			float maxBaseLine = static_cast<float>(mLargestFont->getTrueTypeMaxBearingY());
+			float baseLine = static_cast<float>(c->fontPtr->getTrueTypeMaxBearingY());
 
 			c->dimensions.position.y = maxBaseLine - baseLine;
 		}
@@ -85,7 +85,7 @@ namespace QuickGUI
 			if((*it)->getHighlighted())
 			{
 				brush->setColor((*it)->getHighlightColor());
-				brush->queueRect(Rect((*it)->dimensions.position + mPosition,(*it)->dimensions.size),(*it)->uvCoords);
+				brush->queueRect(Rect((*it)->getAdvanceRect().position + mPosition,(*it)->getAdvanceRect().size),(*it)->uvCoords);
 			}
 		}
 
@@ -109,13 +109,15 @@ namespace QuickGUI
 			// Use UV Coords to Determine character dimensions
 			Size s(((uvCoords.right - uvCoords.left) * texturePtr->getWidth()),((uvCoords.bottom - uvCoords.top) * texturePtr->getHeight()));
 
-			Point p = mCharacters.front()->dimensions.position;
+			float advance = Text::getGlyphAdvance(mLargestFont,mMaskSymbol);
+
+			Point p(Text::getGlyphBearing(mLargestFont,mMaskSymbol),mCharacters.front()->dimensions.position.y);
 			p.roundUp();
 
 			for(std::vector<Character*>::iterator it = mCharacters.begin(); it != --(mCharacters.end()); ++it)
 			{
 				brush->queueRect(Rect(p + mPosition,s),uvCoords);
-				p.x += s.width;
+				p.x += advance;
 			}
 		}
 		else
@@ -169,12 +171,7 @@ namespace QuickGUI
 
 		if(mMaskText)
 		{
-			Ogre::TexturePtr texturePtr = Text::getFontTexture(mLargestFont);
-
-			// Get the glyph's UV Coords
-			UVRect uvCoords = Text::getGlyphUVCoords(mLargestFont,mMaskSymbol);
-			// Use UV Coords to Determine character dimensions
-			Size s(((uvCoords.right - uvCoords.left) * texturePtr->getWidth()),((uvCoords.bottom - uvCoords.top) * texturePtr->getHeight()));
+			float advance = Text::getGlyphAdvance(mLargestFont,mMaskSymbol);
 
 			// Simulated position - text is masked
 			float charPos = 0;
@@ -186,13 +183,13 @@ namespace QuickGUI
 				{
 					// If we make it here we know the position is to the left of this cursor.
 					// If there is previous character and the position is closer to the previous character, return its index.
-					if((index > 0) &&  (p.x < (charPos - (s.width / 2.0))))
+					if((index > 0) &&  (p.x < (charPos - (advance / 2.0))))
 						return (index - 1);
 					else
 						return index;
 				}
 
-				charPos += s.width;
+				charPos += advance;
 				++index;
 			}
 		}
@@ -201,11 +198,11 @@ namespace QuickGUI
 			for(std::vector<Character*>::iterator it = mCharacters.begin(); it != mCharacters.end(); ++it)
 			{
 				// Determine if the position is to the left of a given character
-				if(p.x < (*it)->dimensions.position.x)
+				if(p.x < (*it)->getPenPosition())
 				{
 					// If we make it here we know the position is to the left of this cursor.
 					// If there is previous character and the position is closer to the previous character, return its index.
-					if((index > 0) &&  (p.x < ((*it)->dimensions.position.x - (mCharacters[index - 1]->dimensions.size.width / 2.0))))
+					if((index > 0) &&  (p.x < ((*it)->getPenPosition() - (mCharacters[index - 1]->getAdvance() / 2.0))))
 						return (index - 1);
 					else
 						return index;
@@ -243,18 +240,11 @@ namespace QuickGUI
 
 		if(mMaskText)
 		{
-			Ogre::TexturePtr texturePtr = Text::getFontTexture(mLargestFont);
-
-			// Get the glyph's UV Coords
-			UVRect uvCoords = Text::getGlyphUVCoords(mLargestFont,mMaskSymbol);
-			// Use UV Coords to Determine character dimensions
-			Size s(((uvCoords.right - uvCoords.left) * texturePtr->getWidth()),((uvCoords.bottom - uvCoords.top) * texturePtr->getHeight()));
-
-			p.x = index * s.width;
+			p.x = index * Text::getGlyphAdvance(mLargestFont,mMaskSymbol);
 		}
 		else
 		{
-			p.x = mCharacters[index]->dimensions.position.x;
+			p.x = mCharacters[index]->getPenPosition();
 		}
 
 		return p;
@@ -269,24 +259,19 @@ namespace QuickGUI
 
 		if(mMaskText)
 		{
-			Ogre::TexturePtr texturePtr = Text::getFontTexture(mLargestFont);
-		
-			// Get the glyph's UV Coords
-			UVRect uvCoords = Text::getGlyphUVCoords(mLargestFont,mMaskSymbol);
-			// Use UV Coords to Determine character dimensions
-			Size s(((uvCoords.right - uvCoords.left) * texturePtr->getWidth()),((uvCoords.bottom - uvCoords.top) * texturePtr->getHeight()));
+			float advance = Text::getGlyphAdvance(mLargestFont,mMaskSymbol);
 
 			for(std::vector<Character*>::iterator it = mCharacters.begin(); it != mCharacters.end(); ++it)
 			{
 				if(Text::isNullCharacter((*it)->codePoint))
 					continue;
 
-				width += s.width;
+				width += advance;
 			}
 		}
 		else
 		{
-			width = ((mCharacters.back()->dimensions.position.x + mCharacters.back()->dimensions.size.width) - mCharacters.front()->dimensions.position.x);
+			width = ((mCharacters.back()->getPenPosition() + mCharacters.back()->getAdvance()) - mCharacters.front()->getPenPosition());
 		}
 
 		return width;
